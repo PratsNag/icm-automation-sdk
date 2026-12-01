@@ -1,8 +1,12 @@
 import os
+import sys
+from time import sleep
 from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
 import requests
 from dotenv import load_dotenv
+
+from describe_summary import describe_incident, format_date
 
 load_dotenv(os.path.join(os.path.dirname(__file__), ".env"), override=True)
 
@@ -65,6 +69,11 @@ class ICMFetcher:
 
 if __name__ == "__main__":
     fetcher = ICMFetcher(os.getenv("HB_ICM_URI"), os.getenv("ICM_BEARER_TOKEN"))
+    if len(sys.argv) > 1:
+        incident_id = int(sys.argv[1])
+        fetcher.params = [
+            (key, value) for key, value in fetcher.params if key != "$filter"
+        ] + [("$filter", f"Id eq {incident_id}")]
     incidents = fetcher.fetch_all_incidents()
 
     header = " | ".join(name.ljust(width) for name, width in COLUMNS)
@@ -72,10 +81,17 @@ if __name__ == "__main__":
     for incident in incidents:
         row = []
         for name, width in COLUMNS:
-            value = str(incident.get(name) or "")
-            if name == "CreatedDate":
-                value = value[:19].replace("T", " ")
+            value = (
+                format_date(incident.get(name))
+                if name == "CreatedDate"
+                else str(incident.get(name) or "")
+            )
             if len(value) > width:
                 value = value[: width - 3] + "..."
             row.append(value.ljust(width))
         print(" | ".join(row))
+
+    for index, incident in enumerate(incidents):
+        if index:
+            sleep(5)
+        describe_incident(fetcher.session, incident)
